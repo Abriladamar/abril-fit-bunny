@@ -29,6 +29,7 @@
     <span id="brillos" class="oculto">✨💛✨</span>
   </div>
   <p id="mensaje"></p>
+  <p id="resumen"></p>
 
   <div class="barra">💪 Fuerza <div class="fondo"><div class="relleno" id="b-fuerza"></div></div></div>
   <div class="barra">⚡ Energía <div class="fondo"><div class="relleno" id="b-energia"></div></div></div>
@@ -63,14 +64,14 @@ function calcular(d, m) {
   const nutricion = (parte(d.proteina, m.proteina) + parte(d.carbs, m.carbs) + parte(d.grasas, m.grasas)) / 3;
   return { fuerza, energia, nutricion };
 }
-// Lo que copia el atajo: 5 renglones, en este orden. Un renglón vacío vale 0.
+// Lo que copia el atajo: 5 renglones (6 con calorías activas), en este orden. Un renglón vacío vale 0.
 // Si no son exactamente 5 números, no se carga nada.
 function leerPegado(texto) {
   const r = String(texto).split(/\r?\n/).map(x => x.trim());
-  while (r.length > 5 && r[r.length - 1] === '') r.pop();
-  if (r.length !== 5 || r.every(x => x === '') || !r.every(x => /^(\d+([.,]\d+)?)?$/.test(x))) return null;
-  const [proteina, carbs, grasas, pasos, ejercicio] = r.map(numero);
-  return { proteina, carbs, grasas, pasos, ejercicio };
+  while (r.length > 6 && r[r.length - 1] === '') r.pop();
+  if (r.length < 5 || r.length > 6 || r.every(x => x === '') || !r.every(x => /^(\d+([.,]\d+)?)?$/.test(x))) return null;
+  const [proteina, carbs, grasas, pasos, ejercicio, calorias = 0] = r.map(numero);
+  return { proteina, carbs, grasas, pasos, ejercicio, calorias };
 }
 // Reta solo desde las 18 h (antes el día recién arranca), por lo que quedó debajo de la mitad.
 // Nunca reta por comer de más.
@@ -88,7 +89,7 @@ function retos(d, m, hora) {
 }
 </script>
 <script>
-const CAMPOS = { proteina:'Proteína (g)', carbs:'Carbs (g)', grasas:'Grasas (g)', pasos:'Pasos', ejercicio:'Ejercicio (min)' };
+const CAMPOS = { proteina:'Proteína (g)', carbs:'Carbs (g)', grasas:'Grasas (g)', pasos:'Pasos', ejercicio:'Ejercicio (min)', calorias:'Calorías activas' };
 const hoy = new Date().toLocaleDateString('sv');
 const leer = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -105,6 +106,9 @@ function leerLink() {
 }
 
 function pintar() {
+  const n = k => Math.round(numero(datos[k]));
+  document.getElementById('resumen').textContent =
+    `👟 ${n('pasos')} pasos · ⏱️ ${n('ejercicio')} min · 🔥 ${n('calorias')} cal activas`;
   const r = calcular(datos, metas);
   for (const k in r) document.getElementById('b-' + k).style.width = Math.round(r[k] * 100) + '%';
   const ver = (id, si) => document.getElementById(id).classList.toggle('oculto', !si);
@@ -127,6 +131,7 @@ function pintar() {
 
 function campos(contenedor, objeto, clave) {
   for (const k in CAMPOS) {
+    if (clave === 'metas' && k === 'calorias') continue; // solo informativo
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.inputMode = 'decimal';
@@ -146,7 +151,7 @@ document.getElementById('cargar').addEventListener('click', () => {
   const caja = document.getElementById('pegado');
   const nuevo = leerPegado(caja.value);
   const aviso = document.getElementById('aviso');
-  if (!nuevo) { aviso.textContent = 'No entendí. Tienen que ser 5 renglones: proteína, carbs, grasas, pasos y ejercicio.'; return; }
+  if (!nuevo) { aviso.textContent = 'No entendí. Tienen que ser 6 renglones: proteína, carbs, grasas, pasos, ejercicio y calorías activas.'; return; }
   Object.assign(datos, nuevo);
   guardar('datos', datos);
   // Saco los datos viejos del link para que no pisen estos al recargar.
