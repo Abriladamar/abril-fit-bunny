@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abril Fit Bunny</title>
+<style>
+  body { margin:0; font-family:-apple-system,system-ui,sans-serif; background:#fff4f8; color:#4a3728; }
+  main { max-width:380px; margin:0 auto; padding:16px; text-align:center; }
+  #escena { position:relative; }
+  #conejo { width:100%; border-radius:24px; display:block; }
+  #brillos { position:absolute; top:8px; left:0; right:0; font-size:28px; }
+  .barra { text-align:left; margin:10px 0; font-size:14px; }
+  .fondo { background:#eaddcb; border-radius:8px; height:12px; overflow:hidden; }
+  .relleno { height:100%; width:0; background:#e87fc0; transition:width .6s; }
+  details { text-align:left; margin-top:14px; background:#fff; border-radius:12px; padding:10px 14px; }
+  label { display:flex; justify-content:space-between; margin:6px 0; font-size:14px; }
+  input { width:90px; font-size:16px; }
+  .oculto { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Abril Fit Bunny</h1>
+  <div id="escena">
+    <img id="conejo" src="fuerte.webp" alt="Conejito">
+    <span id="brillos" class="oculto">✨💛✨</span>
+  </div>
+  <p id="mensaje"></p>
+
+  <div class="barra">💪 Fuerza <div class="fondo"><div class="relleno" id="b-fuerza"></div></div></div>
+  <div class="barra">⚡ Energía <div class="fondo"><div class="relleno" id="b-energia"></div></div></div>
+  <div class="barra">🥗 Nutrición <div class="fondo"><div class="relleno" id="b-nutricion"></div></div></div>
+
+  <details open>
+    <summary>Lo de hoy</summary>
+    <div id="datos"></div>
+  </details>
+  <details>
+    <summary>Mis objetivos (poné los de tu plan)</summary>
+    <div id="metas"></div>
+  </details>
+</main>
+
+<script id="reglas">
+// Reglas determinísticas: mismos datos, mismo carpincho.
+function numero(v) {
+  const n = parseFloat(String(v ?? '').replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function calcular(d, m) {
+  const parte = (v, meta) => numero(meta) ? Math.min(numero(v) / numero(meta), 1) : 0;
+  const fuerza = (parte(d.ejercicio, m.ejercicio) + parte(d.proteina, m.proteina)) / 2;
+  const energia = parte(d.pasos, m.pasos);
+  const nutricion = (parte(d.proteina, m.proteina) + parte(d.carbs, m.carbs) + parte(d.grasas, m.grasas)) / 3;
+  return { fuerza, energia, nutricion };
+}
+// Reta solo desde las 18 h (antes el día recién arranca), por lo que quedó debajo de la mitad.
+// Nunca reta por comer de más.
+function retos(d, m, hora) {
+  const sinDatos = ['proteina','carbs','grasas','pasos','ejercicio'].every(k => !numero(d[k]));
+  if (hora < 18 || sinDatos) return [];
+  const frases = {
+    proteina: '¡Esa proteína! Así no crecen estos bracitos.',
+    carbs: '¿Y los carbs? Sin nafta no salto.',
+    grasas: 'Te faltan grasas, ¡también las necesito!',
+    pasos: '¿Tan poquitos pasos? ¡Movete, que me oxido!',
+    ejercicio: '¿Y el entrenamiento? Te estoy mirando 👀'
+  };
+  return Object.keys(frases).filter(k => numero(d[k]) < numero(m[k]) / 2).map(k => frases[k]);
+}
+</script>
+<script>
+const CAMPOS = { proteina:'Proteína (g)', carbs:'Carbs (g)', grasas:'Grasas (g)', pasos:'Pasos', ejercicio:'Ejercicio (min)' };
+const hoy = new Date().toLocaleDateString('sv');
+const leer = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+// Macros: los del plan de Fitia. Pasos y ejercicio: de ejemplo. Se editan en la página.
+const metas = leer('metas') || { proteina:99, carbs:164, grasas:50, pasos:8000, ejercicio:30 };
+const previo = leer('datos');
+const datos = previo && previo.fecha === hoy ? previo : { fecha: hoy };
+
+// El atajo puede mandar los datos después del # (esa parte no viaja al servidor).
+function leerLink() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  for (const k in CAMPOS) if (p.has(k)) datos[k] = numero(p.get(k));
+}
+
+function pintar() {
+  const r = calcular(datos, metas);
+  for (const k in r) document.getElementById('b-' + k).style.width = Math.round(r[k] * 100) + '%';
+  const ver = (id, si) => document.getElementById(id).classList.toggle('oculto', !si);
+  const fuerte = r.fuerza >= 0.7;
+  const dormido = r.fuerza + r.energia + r.nutricion < 0.3;
+  ver('brillos', r.energia >= 0.8 || r.nutricion >= 0.8);
+  // Una imagen por estado. Si todavía no existe, se usa la de fuerte.
+  const reto = retos(datos, metas, new Date().getHours());
+  const imagen = (reto.length ? 'enojado' : dormido ? 'dormido' : fuerte ? 'fuerte' : 'normal') + '.webp';
+  const conejo = document.getElementById('conejo');
+  conejo.onerror = () => { conejo.onerror = null; conejo.src = 'fuerte.webp'; };
+  conejo.src = imagen;
+  document.getElementById('mensaje').textContent =
+    reto.length ? '😤 ' + reto.slice(0, 2).join(' ') :
+    dormido ? 'Zzz… estoy haciendo fiaca. ¡Cuando quieras arrancamos!' :
+    fuerte ? '¡Mirá estos bracitos! Hoy me siento fortísimo.' :
+    r.energia >= 0.8 ? '¡Qué lindo paseo! Tengo pila para rato.' :
+    'Voy sumando de a poquito. ¡Gracias por cuidarme!';
+}
+
+function campos(contenedor, objeto, clave) {
+  for (const k in CAMPOS) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.inputMode = 'decimal';
+    input.value = objeto[k] ?? '';
+    input.addEventListener('input', () => { objeto[k] = numero(input.value); guardar(clave, objeto); pintar(); });
+    label.append(CAMPOS[k], input);
+    document.getElementById(contenedor).append(label);
+  }
+}
+
+leerLink();
+guardar('datos', datos);
+campos('datos', datos, 'datos');
+campos('metas', metas, 'metas');
+pintar();
+addEventListener('hashchange', () => location.reload());
+</script>
+</body>
+</html>
