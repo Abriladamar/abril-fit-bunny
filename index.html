@@ -17,6 +17,8 @@
   label { display:flex; justify-content:space-between; margin:6px 0; font-size:14px; }
   input { width:90px; font-size:16px; }
   .oculto { display:none; }
+  textarea { box-sizing:border-box; width:100%; font-size:16px; border:2px solid #f3c6dd; border-radius:12px; padding:10px; margin-top:8px; }
+  button { width:100%; font-size:17px; padding:12px; border:0; border-radius:12px; background:#e87fc0; color:#fff; }
 </style>
 </head>
 <body>
@@ -32,7 +34,13 @@
   <div class="barra">⚡ Energía <div class="fondo"><div class="relleno" id="b-energia"></div></div></div>
   <div class="barra">🥗 Nutrición <div class="fondo"><div class="relleno" id="b-nutricion"></div></div></div>
 
-  <details open>
+  <div id="pegar">
+    <textarea id="pegado" rows="5" placeholder="Pegá tus datos acá"></textarea>
+    <button id="cargar" type="button">Alimentar 🥕</button>
+    <p id="aviso" role="status"></p>
+  </div>
+
+  <details>
     <summary>Lo de hoy</summary>
     <div id="datos"></div>
   </details>
@@ -54,6 +62,15 @@ function calcular(d, m) {
   const energia = parte(d.pasos, m.pasos);
   const nutricion = (parte(d.proteina, m.proteina) + parte(d.carbs, m.carbs) + parte(d.grasas, m.grasas)) / 3;
   return { fuerza, energia, nutricion };
+}
+// Lo que copia el atajo: 5 renglones, en este orden. Un renglón vacío vale 0.
+// Si no son exactamente 5 números, no se carga nada.
+function leerPegado(texto) {
+  const r = String(texto).split(/\r?\n/).map(x => x.trim());
+  while (r.length > 5 && r[r.length - 1] === '') r.pop();
+  if (r.length !== 5 || r.every(x => x === '') || !r.every(x => /^(\d+([.,]\d+)?)?$/.test(x))) return null;
+  const [proteina, carbs, grasas, pasos, ejercicio] = r.map(numero);
+  return { proteina, carbs, grasas, pasos, ejercicio };
 }
 // Reta solo desde las 18 h (antes el día recién arranca), por lo que quedó debajo de la mitad.
 // Nunca reta por comer de más.
@@ -125,6 +142,22 @@ guardar('datos', datos);
 campos('datos', datos, 'datos');
 campos('metas', metas, 'metas');
 pintar();
+document.getElementById('cargar').addEventListener('click', () => {
+  const caja = document.getElementById('pegado');
+  const nuevo = leerPegado(caja.value);
+  const aviso = document.getElementById('aviso');
+  if (!nuevo) { aviso.textContent = 'No entendí. Tienen que ser 5 renglones: proteína, carbs, grasas, pasos y ejercicio.'; return; }
+  Object.assign(datos, nuevo);
+  guardar('datos', datos);
+  // Saco los datos viejos del link para que no pisen estos al recargar.
+  history.replaceState(null, '', location.pathname);
+  const entradas = document.querySelectorAll('#datos input');
+  Object.keys(CAMPOS).forEach((k, i) => entradas[i].value = datos[k]);
+  caja.value = '';
+  aviso.textContent = '¡Ñam! Datos cargados.';
+  pintar();
+  scrollTo({ top: 0, behavior: 'smooth' });
+});
 addEventListener('hashchange', () => location.reload());
 </script>
 </body>
