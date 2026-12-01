@@ -17,8 +17,8 @@
   label { display:flex; justify-content:space-between; margin:6px 0; font-size:14px; }
   input { width:90px; font-size:16px; }
   .oculto { display:none; }
-  textarea { box-sizing:border-box; width:100%; font-size:16px; border:2px solid #f3c6dd; border-radius:12px; padding:10px; margin-top:8px; }
-  button { width:100%; font-size:17px; padding:12px; border:0; border-radius:12px; background:#e87fc0; color:#fff; }
+  h2 { font-size:16px; text-align:left; margin:18px 0 4px; }
+  small { opacity:.65; }
 </style>
 </head>
 <body>
@@ -30,16 +30,13 @@
   </div>
   <p id="mensaje"></p>
   <p id="resumen"></p>
+  <h2>Mis macros de hoy</h2>
+  <div id="macros"></div>
+  <h2>Cómo está mi conejito</h2>
 
-  <div class="barra">💪 Fuerza <div class="fondo"><div class="relleno" id="b-fuerza"></div></div></div>
-  <div class="barra">⚡ Energía <div class="fondo"><div class="relleno" id="b-energia"></div></div></div>
-  <div class="barra">🥗 Nutrición <div class="fondo"><div class="relleno" id="b-nutricion"></div></div></div>
-
-  <div id="pegar">
-    <textarea id="pegado" rows="5" placeholder="Pegá tus datos acá"></textarea>
-    <button id="cargar" type="button">Alimentar 🥕</button>
-    <p id="aviso" role="status"></p>
-  </div>
+  <div class="barra">💪 Fuerza <small>(ejercicio + proteína)</small> <div class="fondo"><div class="relleno" id="b-fuerza"></div></div></div>
+  <div class="barra">⚡ Energía <small>(pasos)</small> <div class="fondo"><div class="relleno" id="b-energia"></div></div></div>
+  <div class="barra">🥗 Nutrición <small>(los 3 macros)</small> <div class="fondo"><div class="relleno" id="b-nutricion"></div></div></div>
 
   <details>
     <summary>Lo de hoy</summary>
@@ -63,6 +60,17 @@ function calcular(d, m) {
   const energia = parte(d.pasos, m.pasos);
   const nutricion = (parte(d.proteina, m.proteina) + parte(d.carbs, m.carbs) + parte(d.grasas, m.grasas)) / 3;
   return { fuerza, energia, nutricion };
+}
+// Avance de cada macro. Si ya llegaste (o te pasaste), muestra ✅.
+function macros(d, m) {
+  const nombres = { proteina:'🍗 Proteína', carbs:'🍝 Carbs', grasas:'🥑 Grasas' };
+  return Object.keys(nombres).map(k => {
+    const hay = numero(d[k]), meta = numero(m[k]), resta = Math.round(meta - hay);
+    return {
+      titulo: nombres[k] + ': ' + Math.round(hay) + ' de ' + Math.round(meta) + ' g · ' + (resta > 0 ? 'faltan ' + resta + ' g' : '✅'),
+      ancho: meta ? Math.min(hay / meta, 1) * 100 : 0
+    };
+  });
 }
 // Lo que copia el atajo: 5 renglones (6 con calorías activas), en este orden. Un renglón vacío vale 0.
 // Si no son exactamente 5 números, no se carga nada.
@@ -103,9 +111,19 @@ const datos = previo && previo.fecha === hoy ? previo : { fecha: hoy };
 function leerLink() {
   const p = new URLSearchParams(location.hash.slice(1));
   for (const k in CAMPOS) if (p.has(k)) datos[k] = numero(p.get(k));
+  // Atajo: #d=<los 6 renglones codificados>
+  const todo = p.has('d') ? leerPegado(p.get('d')) : null;
+  if (todo) Object.assign(datos, todo);
 }
 
 function pintar() {
+  document.getElementById('macros').replaceChildren(...macros(datos, metas).map(x => {
+    const barra = document.createElement('div'), fondo = document.createElement('div'), relleno = document.createElement('div');
+    barra.className = 'barra'; fondo.className = 'fondo'; relleno.className = 'relleno';
+    relleno.style.width = x.ancho + '%';
+    fondo.append(relleno); barra.append(x.titulo, fondo);
+    return barra;
+  }));
   const n = k => Math.round(numero(datos[k]));
   document.getElementById('resumen').textContent =
     `👟 ${n('pasos')} pasos · ⏱️ ${n('ejercicio')} min · 🔥 ${n('calorias')} cal activas`;
@@ -147,22 +165,6 @@ guardar('datos', datos);
 campos('datos', datos, 'datos');
 campos('metas', metas, 'metas');
 pintar();
-document.getElementById('cargar').addEventListener('click', () => {
-  const caja = document.getElementById('pegado');
-  const nuevo = leerPegado(caja.value);
-  const aviso = document.getElementById('aviso');
-  if (!nuevo) { aviso.textContent = 'No entendí. Tienen que ser 6 renglones: proteína, carbs, grasas, pasos, ejercicio y calorías activas.'; return; }
-  Object.assign(datos, nuevo);
-  guardar('datos', datos);
-  // Saco los datos viejos del link para que no pisen estos al recargar.
-  history.replaceState(null, '', location.pathname);
-  const entradas = document.querySelectorAll('#datos input');
-  Object.keys(CAMPOS).forEach((k, i) => entradas[i].value = datos[k]);
-  caja.value = '';
-  aviso.textContent = '¡Ñam! Datos cargados.';
-  pintar();
-  scrollTo({ top: 0, behavior: 'smooth' });
-});
 addEventListener('hashchange', () => location.reload());
 </script>
 </body>
